@@ -1,0 +1,284 @@
+import { useMemo, useState } from 'react'
+import { CATEGORIES, REL_TYPES } from '../data/graph.js'
+
+const DETAIL_FIELDS = [
+  { key: 'school', label: 'School / University', multi: false, placeholder: 'e.g. NTU' },
+  { key: 'hall', label: 'Hall of residence', multi: false, placeholder: 'e.g. Hall 4' },
+  { key: 'cca', label: 'CCA / Clubs', multi: true, placeholder: 'e.g. Triathlon Club, Dance Club' },
+  { key: 'hobbies', label: 'Hobbies / Sports', multi: true, placeholder: 'e.g. Running, AI' },
+  { key: 'tuition', label: 'Tuition centre', multi: false, placeholder: 'e.g. The Learning Lab' },
+  { key: 'company', label: 'Company / Workplace', multi: false, placeholder: 'e.g. GovTech' },
+]
+
+const emptyConnection = () => ({ to: '', types: ['friend'], label: '' })
+
+const inputClass =
+  'w-full rounded-xl border border-line bg-surface px-3.5 py-2 text-sm text-ink placeholder:text-muted outline-none transition-colors focus:border-primary'
+
+export default function AddPerson({ people, attributeIndex, onAdd, onClose, isFirst = false }) {
+  const [name, setName] = useState('')
+  const [tagline, setTagline] = useState('')
+  const [connections, setConnections] = useState([emptyConnection()])
+  const [showDetails, setShowDetails] = useState(false)
+  const [values, setValues] = useState({
+    school: '',
+    hall: '',
+    cca: '',
+    hobbies: '',
+    tuition: '',
+    company: '',
+  })
+
+  const suggestionsByCategory = useMemo(() => {
+    const map = {}
+    for (const entry of attributeIndex) {
+      if (!map[entry.category]) map[entry.category] = []
+      map[entry.category].push(entry.value)
+    }
+    return map
+  }, [attributeIndex])
+
+  const sortedPeople = useMemo(
+    () => [...people].sort((a, b) => a.name.localeCompare(b.name)),
+    [people],
+  )
+
+  const validConnections = connections.filter((c) => c.to && c.types.length > 0)
+  const canSave = name.trim().length > 1 && (isFirst || validConnections.length > 0)
+
+  const setConnection = (i, patch) => {
+    setConnections((prev) => prev.map((c, j) => (j === i ? { ...c, ...patch } : c)))
+  }
+
+  const toggleType = (i, type) => {
+    setConnections((prev) =>
+      prev.map((c, j) => {
+        if (j !== i) return c
+        const has = c.types.includes(type)
+        return { ...c, types: has ? c.types.filter((t) => t !== type) : [...c.types, type] }
+      }),
+    )
+  }
+
+  const save = () => {
+    const attributes = {}
+    for (const f of DETAIL_FIELDS) {
+      const raw = values[f.key].trim()
+      if (f.multi) {
+        attributes[f.key] = raw
+          ? raw.split(',').map((v) => v.trim()).filter(Boolean)
+          : []
+      } else {
+        attributes[f.key] = raw || null
+      }
+    }
+    onAdd({
+      name: name.trim(),
+      tagline: tagline.trim() || (isFirst ? 'This is me' : 'Added by you'),
+      attributes,
+      connections: validConnections.map((c) => ({
+        to: c.to,
+        types: c.types,
+        label: c.label.trim() || null, // null → auto-label from the types
+      })),
+    })
+  }
+
+  return (
+    <div className="pointer-events-auto absolute inset-0 z-40 flex items-center justify-center bg-[oklch(0.35_0.03_60_/_0.35)]">
+      <div className="panel rise-in max-h-[85vh] w-[30rem] overflow-y-auto p-7 !shadow-[var(--shadow-lg)]">
+        <div className="flex items-start justify-between">
+          <div>
+            <h2 className="text-xl font-extrabold text-ink">
+              {isFirst ? 'Start with yourself' : 'Add a person'}
+            </h2>
+            <p className="mt-1 text-xs leading-relaxed text-muted">
+              {isFirst
+                ? 'Your map begins with you. You can add the people you know right after.'
+                : 'The lines on the map are real relationships — say who they know and how.'}
+            </p>
+          </div>
+          <button
+            onClick={onClose}
+            className="rounded-full px-2 py-1 text-muted hover:text-ink"
+            aria-label="Close"
+          >
+            ✕
+          </button>
+        </div>
+
+        <div className="mt-5 space-y-3">
+          <div>
+            <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-muted">
+              Name *
+            </label>
+            <input
+              autoFocus
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Full name"
+              className={inputClass}
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-muted">
+              Tagline
+            </label>
+            <input
+              value={tagline}
+              onChange={(e) => setTagline(e.target.value)}
+              placeholder="One line about them (optional)"
+              className={inputClass}
+            />
+          </div>
+        </div>
+
+        {/* ---- who they know: this is what draws the lines ---- */}
+        {isFirst ? (
+          <div className="mt-6 rounded-xl border border-line bg-primary-soft p-3 text-xs leading-relaxed text-ink">
+            You're the first person on this map — no connections needed yet. Everyone you add
+            after this will link back to someone.
+          </div>
+        ) : (
+          <div className="mt-6">
+            <div className="mb-2 text-[11px] font-bold uppercase tracking-wider text-primary-strong">
+              How you know them * <span className="normal-case text-muted">(pick all that apply)</span>
+            </div>
+            <div className="space-y-3">
+              {connections.map((c, i) => (
+                <div key={i} className="rounded-xl border border-line bg-surface p-3">
+                  <div className="flex gap-2">
+                    <select
+                      value={c.to}
+                      onChange={(e) => setConnection(i, { to: e.target.value })}
+                      className="min-w-0 flex-1 rounded-lg border border-line bg-white px-3 py-2 text-sm text-ink outline-none focus:border-primary"
+                    >
+                      <option value="">Knows who…</option>
+                      {sortedPeople.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
+                    {connections.length > 1 && (
+                      <button
+                        onClick={() => setConnections((prev) => prev.filter((_, j) => j !== i))}
+                        className="rounded-lg px-2 text-muted hover:text-ink"
+                        aria-label="Remove connection"
+                      >
+                        ✕
+                      </button>
+                    )}
+                  </div>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {Object.entries(REL_TYPES).map(([key, t]) => {
+                      const on = c.types.includes(key)
+                      return (
+                        <button
+                          key={key}
+                          onClick={() => toggleType(i, key)}
+                          aria-pressed={on}
+                          className="rounded-full border px-2.5 py-1 text-[11px] font-bold transition-colors"
+                          style={
+                            on
+                              ? {
+                                  color: 'white',
+                                  backgroundColor: t.color,
+                                  borderColor: t.color,
+                                }
+                              : {
+                                  color: t.color,
+                                  backgroundColor: `color-mix(in srgb, ${t.color} 8%, white)`,
+                                  borderColor: `color-mix(in srgb, ${t.color} 30%, white)`,
+                                }
+                          }
+                        >
+                          {t.label}
+                        </button>
+                      )
+                    })}
+                  </div>
+                  {c.types.length === 0 && (
+                    <div className="mt-1.5 text-[11px] font-semibold text-[oklch(0.55_0.19_20)]">
+                      Pick at least one way you know them
+                    </div>
+                  )}
+                  <input
+                    value={c.label}
+                    onChange={(e) => setConnection(i, { label: e.target.value })}
+                    placeholder='Label the line (optional) — e.g. "Cousins", "Army buddies"'
+                    className="mt-2 w-full rounded-lg border border-line bg-white px-3 py-1.5 text-xs text-ink placeholder:text-muted outline-none focus:border-primary"
+                  />
+                </div>
+              ))}
+            </div>
+            <button
+              onClick={() => setConnections((prev) => [...prev, emptyConnection()])}
+              className="mt-2 text-xs font-bold text-primary-strong hover:text-primary"
+            >
+              ＋ They know someone else too
+            </button>
+          </div>
+        )}
+
+        {/* ---- their own details: filtering only, never lines ---- */}
+        <div className="mt-6">
+          <button
+            onClick={() => setShowDetails((s) => !s)}
+            className="flex w-full items-center justify-between text-left"
+          >
+            <span className="text-[11px] font-bold uppercase tracking-wider text-muted">
+              Their details (optional)
+            </span>
+            <span className="text-muted">{showDetails ? '▾' : '▸'}</span>
+          </button>
+          <p className="mt-1 text-[11px] leading-relaxed text-muted">
+            Used for grouping when you filter (e.g. by school) — details never draw lines.
+          </p>
+          {showDetails && (
+            <div className="mt-3 space-y-3">
+              {DETAIL_FIELDS.map((f) => (
+                <div key={f.key}>
+                  <label className="mb-1 flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-muted">
+                    <span
+                      className="h-1.5 w-1.5 rounded-full"
+                      style={{ backgroundColor: CATEGORIES[f.key].color }}
+                    />
+                    {f.label}
+                    {f.multi && <span className="normal-case text-muted/70">(comma-separated)</span>}
+                  </label>
+                  <input
+                    value={values[f.key]}
+                    onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
+                    placeholder={f.placeholder}
+                    list={f.multi ? undefined : `suggest-${f.key}`}
+                    className={inputClass}
+                  />
+                  {!f.multi && (
+                    <datalist id={`suggest-${f.key}`}>
+                      {(suggestionsByCategory[f.key] ?? []).map((v) => (
+                        <option key={v} value={v} />
+                      ))}
+                    </datalist>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <button
+          disabled={!canSave}
+          onClick={save}
+          className="mt-6 w-full rounded-xl bg-primary-strong py-2.5 text-sm font-bold text-white transition-colors hover:bg-primary disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          {isFirst
+            ? 'Put me on the map'
+            : validConnections.length > 0
+              ? `Add with ${validConnections.length} connection${validConnections.length > 1 ? 's' : ''}`
+              : 'Pick at least one person they know'}
+        </button>
+      </div>
+    </div>
+  )
+}

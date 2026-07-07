@@ -1,0 +1,75 @@
+@import 'tailwindcss';
+
+/* Warm-social palette · seed oklch(0.842 0.165 91.3) honey-gold
+   Mood: "1am hall supper — hawker-light warmth, everyone knows everyone."
+   Warmth lives in the brand colors; the surface stays pure white. */
+:root {
+  --bg: oklch(1 0 0);
+  --surface: oklch(0.975 0.006 85);
+  --ink: oklch(0.28 0.03 60);
+  --muted: oklch(0.5 0.025 60);
+  --line: oklch(0.9 0.012 85);
+  --primary: oklch(0.7 0.15 84);
+  --primary-strong: oklch(0.63 0.15 80);
+  --primary-soft: oklch(0.95 0.035 91);
+  --accent: oklch(0.42 0.11 320);
+  --shadow: 0 2px 10px oklch(0.45 0.06 75 / 0.12);
+  --shadow-lg: 0 8px 32px oklch(0.45 0.06 75 / 0.16);
+}
+
+@theme {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-primary: var(--primary);
+  --color-primary-strong: var(--primary-strong);
+  --color-primary-soft: var(--primary-soft);
+  --color-accent: var(--accent);
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+}
+
+::selection {
+  background: oklch(0.842 0.165 91.3 / 0.35);
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.rise-in {
+  animation: rise-in 0.2s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rise-in {
+    animation: none;
+  }
+}
+
+/* shared chrome vocabulary — one card style, one border, one shadow */
+.panel {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+}
