@@ -16,7 +16,7 @@ export default function SearchBar({ query, onQueryChange, attributeIndex, matchC
   const active = query.trim().length > 0
 
   return (
-    <div className="pointer-events-auto w-96">
+    <div className="pointer-events-auto w-full max-w-96">
       <div
         className={`panel flex items-center gap-2 px-4 py-2.5 transition-colors ${
           active ? '!border-primary' : ''
@@ -32,7 +32,7 @@ export default function SearchBar({ query, onQueryChange, attributeIndex, matchC
           onFocus={() => setFocused(true)}
           onBlur={() => setTimeout(() => setFocused(false), 150)}
           placeholder='Group people by anything — "NTU", "Hall 4", "Running"…'
-          className="w-full bg-transparent text-sm text-ink placeholder:text-muted outline-none"
+          className="w-full bg-transparent text-base text-ink placeholder:text-muted outline-none sm:text-sm"
         />
         {active && (
           <button

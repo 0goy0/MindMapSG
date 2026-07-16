@@ -1,50 +1,106 @@
 import { useMemo, useState } from 'react'
 import { CATEGORIES, REL_TYPES } from '../data/graph.js'
 
+// Every field is comma-separated — people can have more than one of anything.
 const DETAIL_FIELDS = [
-  { key: 'school', label: 'School / University', multi: false, placeholder: 'e.g. NTU' },
-  { key: 'hall', label: 'Hall of residence', multi: false, placeholder: 'e.g. Hall 4' },
-  { key: 'cca', label: 'CCA / Clubs', multi: true, placeholder: 'e.g. Triathlon Club, Dance Club' },
-  { key: 'hobbies', label: 'Hobbies / Sports', multi: true, placeholder: 'e.g. Running, AI' },
-  { key: 'tuition', label: 'Tuition centre', multi: false, placeholder: 'e.g. The Learning Lab' },
-  { key: 'company', label: 'Company / Workplace', multi: false, placeholder: 'e.g. GovTech' },
+  { key: 'school', label: 'School / University', placeholder: 'e.g. NTU' },
+  { key: 'faculty', label: 'Faculty / Course', placeholder: 'e.g. CCDS, Business' },
+  { key: 'hall', label: 'Hall of residence', placeholder: 'e.g. Hall 4' },
+  { key: 'cca', label: 'CCA / Clubs', placeholder: 'e.g. Triathlon Club, Dance Club' },
+  { key: 'hobbies', label: 'Hobbies / Sports', placeholder: 'e.g. Running, AI' },
+  { key: 'primary', label: 'Primary school', placeholder: 'e.g. Rosyth School' },
+  { key: 'jc', label: 'JC', placeholder: 'e.g. Raffles JC' },
 ]
 
 const emptyConnection = () => ({ to: '', types: ['friend'], label: '' })
 
+// text-base on phones: sub-16px inputs make iOS zoom the page on focus
 const inputClass =
-  'w-full rounded-xl border border-line bg-surface px-3.5 py-2 text-sm text-ink placeholder:text-muted outline-none transition-colors focus:border-primary'
+  'w-full rounded-xl border border-line bg-surface px-3.5 py-2 text-base text-ink placeholder:text-muted outline-none transition-colors focus:border-primary sm:text-sm'
 
-export default function AddPerson({ people, attributeIndex, onAdd, onClose, isFirst = false }) {
-  const [name, setName] = useState('')
-  const [tagline, setTagline] = useState('')
-  const [connections, setConnections] = useState([emptyConnection()])
-  const [showDetails, setShowDetails] = useState(false)
-  const [values, setValues] = useState({
-    school: '',
-    hall: '',
-    cca: '',
-    hobbies: '',
-    tuition: '',
-    company: '',
-  })
+// "amy tan" / "Amy  Tan!" / "amytan" all collide — the shared map will
+// collect twins fast if near-matches slip through silently.
+const normalizeName = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
 
-  const suggestionsByCategory = useMemo(() => {
-    const map = {}
-    for (const entry of attributeIndex) {
-      if (!map[entry.category]) map[entry.category] = []
-      map[entry.category].push(entry.value)
-    }
-    return map
-  }, [attributeIndex])
+function prefillValues(person) {
+  return Object.fromEntries(
+    DETAIL_FIELDS.map((f) => {
+      const v = person.attributes?.[f.key]
+      const list = v == null ? [] : Array.isArray(v) ? v : [v]
+      return [f.key, list.join(', ')]
+    }),
+  )
+}
+
+function prefillConnections(personId, relationships) {
+  const existing = relationships
+    .filter((r) => r.a === personId || r.b === personId)
+    .map((r) => ({
+      to: r.a === personId ? r.b : r.a,
+      types: r.types ?? [r.type],
+      label: r.label ?? '',
+    }))
+  return existing.length > 0 ? existing : [emptyConnection()]
+}
+
+// One modal, two jobs: add a new person, or (when editPeople is given) edit
+// a person you added earlier — same fields, prefilled, saved via onEdit.
+export default function AddPerson({
+  people,
+  onAdd,
+  onClose,
+  isFirst = false,
+  editPeople = null,
+  relationships = [],
+  onEdit,
+}) {
+  const isEdit = editPeople != null
+  const firstEditable = isEdit ? editPeople[0] : null
+  const [selectedId, setSelectedId] = useState(firstEditable?.id ?? '')
+  const [name, setName] = useState(firstEditable?.name ?? '')
+  const [tagline, setTagline] = useState(firstEditable?.tagline ?? '')
+  const [connections, setConnections] = useState(() =>
+    firstEditable ? prefillConnections(firstEditable.id, relationships) : [emptyConnection()],
+  )
+  const [showDetails, setShowDetails] = useState(isEdit)
+  const [values, setValues] = useState(() =>
+    firstEditable
+      ? prefillValues(firstEditable)
+      : Object.fromEntries(DETAIL_FIELDS.map((f) => [f.key, ''])),
+  )
+
+  const startEditing = (id) => {
+    setSelectedId(id)
+    const person = people.find((p) => p.id === id)
+    if (!person) return
+    setName(person.name)
+    setTagline(person.tagline ?? '')
+    setValues(prefillValues(person))
+    setConnections(prefillConnections(id, relationships))
+  }
 
   const sortedPeople = useMemo(
     () => [...people].sort((a, b) => a.name.localeCompare(b.name)),
     [people],
   )
 
+  // Warn (don't block) when the typed name looks like someone already here —
+  // a duplicate node breaks the "everyone is connected" magic.
+  const duplicate = useMemo(() => {
+    const n = normalizeName(name)
+    if (n.length < 3) return null
+    return (
+      people.find((p) => {
+        if (p.id === selectedId) return false
+        const pn = normalizeName(p.name)
+        return pn === n || pn.startsWith(n) || n.startsWith(pn)
+      }) ?? null
+    )
+  }, [name, people, selectedId])
+
+  // Connections are optional — someone can join the map before knowing anyone on it.
   const validConnections = connections.filter((c) => c.to && c.types.length > 0)
-  const canSave = name.trim().length > 1 && (isFirst || validConnections.length > 0)
+  const canSave = name.trim().length > 1 && (!isEdit || selectedId !== '')
 
   const setConnection = (i, patch) => {
     setConnections((prev) => prev.map((c, j) => (j === i ? { ...c, ...patch } : c)))
@@ -64,38 +120,38 @@ export default function AddPerson({ people, attributeIndex, onAdd, onClose, isFi
     const attributes = {}
     for (const f of DETAIL_FIELDS) {
       const raw = values[f.key].trim()
-      if (f.multi) {
-        attributes[f.key] = raw
-          ? raw.split(',').map((v) => v.trim()).filter(Boolean)
-          : []
-      } else {
-        attributes[f.key] = raw || null
-      }
+      attributes[f.key] = raw
+        ? raw.split(',').map((v) => v.trim()).filter(Boolean)
+        : []
     }
-    onAdd({
+    const payload = {
       name: name.trim(),
-      tagline: tagline.trim() || (isFirst ? 'This is me' : 'Added by you'),
+      tagline: isEdit ? tagline.trim() : tagline.trim() || (isFirst ? 'This is me' : 'Added by you'),
       attributes,
       connections: validConnections.map((c) => ({
         to: c.to,
         types: c.types,
         label: c.label.trim() || null, // null → auto-label from the types
       })),
-    })
+    }
+    if (isEdit) onEdit(selectedId, payload)
+    else onAdd(payload)
   }
 
   return (
     <div className="pointer-events-auto absolute inset-0 z-40 flex items-center justify-center bg-[oklch(0.35_0.03_60_/_0.35)]">
-      <div className="panel rise-in max-h-[85vh] w-[30rem] overflow-y-auto p-7 !shadow-[var(--shadow-lg)]">
+      <div className="panel rise-in max-h-[85vh] w-[30rem] max-w-[calc(100vw-2rem)] overflow-y-auto p-5 !shadow-[var(--shadow-lg)] sm:p-7">
         <div className="flex items-start justify-between">
           <div>
             <h2 className="text-xl font-extrabold text-ink">
-              {isFirst ? 'Start with yourself' : 'Add a person'}
+              {isEdit ? 'Edit a person' : isFirst ? 'Start with yourself' : 'Add a person'}
             </h2>
             <p className="mt-1 text-xs leading-relaxed text-muted">
-              {isFirst
-                ? 'Your map begins with you. You can add the people you know right after.'
-                : 'The lines on the map are real relationships — say who they know and how.'}
+              {isEdit
+                ? 'You can fix the details and connections of people you added.'
+                : isFirst
+                  ? 'Your map begins with you. You can add the people you know right after.'
+                  : 'The lines on the map are real relationships — say who they know and how, if anyone.'}
             </p>
           </div>
           <button
@@ -108,17 +164,46 @@ export default function AddPerson({ people, attributeIndex, onAdd, onClose, isFi
         </div>
 
         <div className="mt-5 space-y-3">
+          {isEdit && (
+            <div>
+              <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-muted">
+                Who are you editing?
+              </label>
+              <select
+                value={selectedId}
+                onChange={(e) => startEditing(e.target.value)}
+                className={inputClass}
+              >
+                {editPeople.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <div>
             <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-muted">
               Name *
             </label>
             <input
-              autoFocus
+              autoFocus={!isEdit}
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Full name"
               className={inputClass}
             />
+            {duplicate && !isEdit && (
+              <div className="mt-1.5 text-[11px] font-semibold leading-relaxed text-[oklch(0.55_0.19_20)]">
+                {duplicate.name} is already on the map — if that's them, connect people to the
+                existing {duplicate.name.split(' ')[0]} instead of adding a twin.
+              </div>
+            )}
+            {duplicate && isEdit && (
+              <div className="mt-1.5 text-[11px] font-semibold leading-relaxed text-[oklch(0.55_0.19_20)]">
+                Careful — {duplicate.name} is already on the map under this name.
+              </div>
+            )}
           </div>
           <div>
             <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-muted">
@@ -142,7 +227,12 @@ export default function AddPerson({ people, attributeIndex, onAdd, onClose, isFi
         ) : (
           <div className="mt-6">
             <div className="mb-2 text-[11px] font-bold uppercase tracking-wider text-primary-strong">
-              How you know them * <span className="normal-case text-muted">(pick all that apply)</span>
+              {isEdit ? 'Their connections' : 'How you know them'}{' '}
+              <span className="normal-case text-muted">
+                {isEdit
+                  ? '(removing one here removes the line)'
+                  : "(optional — skip if they don't know anyone here yet)"}
+              </span>
             </div>
             <div className="space-y-3">
               {connections.map((c, i) => (
@@ -151,16 +241,18 @@ export default function AddPerson({ people, attributeIndex, onAdd, onClose, isFi
                     <select
                       value={c.to}
                       onChange={(e) => setConnection(i, { to: e.target.value })}
-                      className="min-w-0 flex-1 rounded-lg border border-line bg-white px-3 py-2 text-sm text-ink outline-none focus:border-primary"
+                      className="min-w-0 flex-1 rounded-lg border border-line bg-white px-3 py-2 text-base text-ink outline-none focus:border-primary sm:text-sm"
                     >
                       <option value="">Knows who…</option>
-                      {sortedPeople.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name}
-                        </option>
-                      ))}
+                      {sortedPeople
+                        .filter((p) => p.id !== selectedId)
+                        .map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name}
+                          </option>
+                        ))}
                     </select>
-                    {connections.length > 1 && (
+                    {(connections.length > 1 || isEdit) && (
                       <button
                         onClick={() => setConnections((prev) => prev.filter((_, j) => j !== i))}
                         className="rounded-lg px-2 text-muted hover:text-ink"
@@ -207,7 +299,7 @@ export default function AddPerson({ people, attributeIndex, onAdd, onClose, isFi
                     value={c.label}
                     onChange={(e) => setConnection(i, { label: e.target.value })}
                     placeholder='Label the line (optional) — e.g. "Cousins", "Army buddies"'
-                    className="mt-2 w-full rounded-lg border border-line bg-white px-3 py-1.5 text-xs text-ink placeholder:text-muted outline-none focus:border-primary"
+                    className="mt-2 w-full rounded-lg border border-line bg-white px-3 py-1.5 text-base text-ink placeholder:text-muted outline-none focus:border-primary sm:text-xs"
                   />
                 </div>
               ))}
@@ -245,22 +337,14 @@ export default function AddPerson({ people, attributeIndex, onAdd, onClose, isFi
                       style={{ backgroundColor: CATEGORIES[f.key].color }}
                     />
                     {f.label}
-                    {f.multi && <span className="normal-case text-muted/70">(comma-separated)</span>}
+                    <span className="normal-case text-muted/70">(comma-separated)</span>
                   </label>
                   <input
                     value={values[f.key]}
                     onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
                     placeholder={f.placeholder}
-                    list={f.multi ? undefined : `suggest-${f.key}`}
                     className={inputClass}
                   />
-                  {!f.multi && (
-                    <datalist id={`suggest-${f.key}`}>
-                      {(suggestionsByCategory[f.key] ?? []).map((v) => (
-                        <option key={v} value={v} />
-                      ))}
-                    </datalist>
-                  )}
                 </div>
               ))}
             </div>
@@ -272,11 +356,13 @@ export default function AddPerson({ people, attributeIndex, onAdd, onClose, isFi
           onClick={save}
           className="mt-6 w-full rounded-xl bg-primary-strong py-2.5 text-sm font-bold text-white transition-colors hover:bg-primary disabled:cursor-not-allowed disabled:opacity-40"
         >
-          {isFirst
-            ? 'Put me on the map'
-            : validConnections.length > 0
-              ? `Add with ${validConnections.length} connection${validConnections.length > 1 ? 's' : ''}`
-              : 'Pick at least one person they know'}
+          {isEdit
+            ? 'Save changes'
+            : isFirst
+              ? 'Put me on the map'
+              : validConnections.length > 0
+                ? `Add with ${validConnections.length} connection${validConnections.length > 1 ? 's' : ''}`
+                : 'Add to the map'}
         </button>
       </div>
     </div>

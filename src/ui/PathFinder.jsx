@@ -11,7 +11,8 @@ export default function PathFinder({
   peopleById,
 }) {
   return (
-    <div className="pointer-events-auto w-72">
+    // column-reverse on phones: the panel opens upward from the bottom corner
+    <div className="pointer-events-auto flex w-72 flex-col-reverse gap-2 sm:flex-col">
       <button
         onClick={onToggle}
         className={`panel w-full px-4 py-2.5 text-sm font-bold transition-colors ${
@@ -24,7 +25,7 @@ export default function PathFinder({
       </button>
 
       {active && (
-        <div className="panel rise-in mt-2 p-4">
+        <div className="panel rise-in max-h-[60vh] overflow-y-auto p-4">
           <div className="text-xs leading-relaxed text-muted">
             Click two people on the map, or pick them here:
           </div>
@@ -34,7 +35,7 @@ export default function PathFinder({
                 key={i}
                 value={picks[i] ?? ''}
                 onChange={(e) => onPickChange(i, e.target.value || null)}
-                className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-accent"
+                className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-base text-ink outline-none focus:border-accent sm:text-sm"
               >
                 <option value="">{i === 0 ? 'From…' : 'To…'}</option>
                 {people.map((p) => (

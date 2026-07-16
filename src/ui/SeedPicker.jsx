@@ -11,7 +11,7 @@ export default function SeedPicker({ people, onPick, onScratch, onRestoreDemo, i
   if (people.length === 0) {
     return (
       <div className="pointer-events-auto absolute inset-0 z-30 flex items-center justify-center bg-[oklch(0.975_0.006_85_/_0.6)]">
-        <div className="panel rise-in w-[26rem] p-8 text-center !shadow-[var(--shadow-lg)]">
+        <div className="panel rise-in w-[26rem] max-w-[calc(100vw-2rem)] p-8 text-center !shadow-[var(--shadow-lg)]">
           <h1 className="text-3xl font-extrabold tracking-tight text-ink">
             MindMap<span className="text-primary-strong">SG</span>
           </h1>
@@ -37,7 +37,7 @@ export default function SeedPicker({ people, onPick, onScratch, onRestoreDemo, i
 
   return (
     <div className="pointer-events-auto absolute inset-0 z-30 flex items-center justify-center bg-[oklch(0.975_0.006_85_/_0.6)]">
-      <div className="panel rise-in w-[26rem] p-8 !shadow-[var(--shadow-lg)]">
+      <div className="panel rise-in max-h-[92vh] w-[26rem] max-w-[calc(100vw-2rem)] overflow-y-auto p-6 !shadow-[var(--shadow-lg)] sm:p-8">
         <h1 className="text-center text-3xl font-extrabold tracking-tight text-ink">
           MindMap<span className="text-primary-strong">SG</span>
         </h1>
@@ -52,7 +52,7 @@ export default function SeedPicker({ people, onPick, onScratch, onRestoreDemo, i
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="Search for a person…"
-          className="mt-6 w-full rounded-xl border border-line bg-surface px-4 py-2.5 text-sm text-ink placeholder:text-muted outline-none transition-colors focus:border-primary"
+          className="mt-6 w-full rounded-xl border border-line bg-surface px-4 py-2.5 text-base text-ink placeholder:text-muted outline-none transition-colors focus:border-primary sm:text-sm"
         />
 
         <div className="mt-3 max-h-64 space-y-0.5 overflow-y-auto pr-1">

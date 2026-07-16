@@ -8,11 +8,12 @@
 // to read on the white canvas.
 export const CATEGORIES = {
   school: { label: 'School', color: 'oklch(0.55 0.14 250)' },
+  faculty: { label: 'Faculty', color: 'oklch(0.6 0.14 70)' },
   hall: { label: 'Hall', color: 'oklch(0.5 0.17 310)' },
   cca: { label: 'CCA / Club', color: 'oklch(0.55 0.11 175)' },
   hobbies: { label: 'Hobby', color: 'oklch(0.58 0.18 0)' },
-  tuition: { label: 'Tuition', color: 'oklch(0.54 0.13 145)' },
-  company: { label: 'Company', color: 'oklch(0.6 0.14 70)' },
+  primary: { label: 'Primary school', color: 'oklch(0.54 0.13 145)' },
+  jc: { label: 'JC', color: 'oklch(0.52 0.12 210)' },
 }
 
 // How two people can know each other — this is what edges are made of.

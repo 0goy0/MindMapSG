@@ -22,6 +22,8 @@ export default function GraphCanvas({
   propsRef.current = { clusterIds, path, pathPickIds, onNodeClick, onHoverChange }
   const hoverRef = useRef(null)
   const pointerRef = useRef({ mode: null, id: null, startX: 0, startY: 0, moved: false })
+  // every finger/mouse currently down — two at once means a pinch
+  const touchesRef = useRef(new Map())
 
   // dev-only hook so browser automation can locate nodes on screen
   useEffect(() => {
@@ -228,6 +230,17 @@ export default function GraphCanvas({
     const rect = e.currentTarget.getBoundingClientRect()
     const sx = e.clientX - rect.left
     const sy = e.clientY - rect.top
+    e.currentTarget.setPointerCapture(e.pointerId)
+    touchesRef.current.set(e.pointerId, { x: sx, y: sy })
+    if (touchesRef.current.size === 2) {
+      // second finger lands: whatever the first was doing becomes a pinch
+      if (pointerRef.current.mode === 'node' && pointerRef.current.moved) {
+        engine.getSim().alphaTarget(0)
+      }
+      pointerRef.current = { mode: 'pinch', id: null, moved: true }
+      return
+    }
+    if (touchesRef.current.size > 2) return // extra fingers don't steer
     const node = hitTest(sx, sy)
     pointerRef.current = {
       mode: node ? 'node' : 'pan',
@@ -238,7 +251,6 @@ export default function GraphCanvas({
       lastY: sy,
       moved: false,
     }
-    e.currentTarget.setPointerCapture(e.pointerId)
     // note: no sim reheat here — a plain click must never move the map
   }
 
@@ -248,6 +260,30 @@ export default function GraphCanvas({
     const sy = e.clientY - rect.top
     const p = pointerRef.current
     const t = transformRef.current
+
+    if (p.mode === 'pinch') {
+      const pts = touchesRef.current
+      if (pts.size >= 2 && pts.has(e.pointerId)) {
+        const [a, b] = [...pts.values()]
+        const prevCx = (a.x + b.x) / 2
+        const prevCy = (a.y + b.y) / 2
+        const prevD = Math.hypot(a.x - b.x, a.y - b.y)
+        pts.set(e.pointerId, { x: sx, y: sy })
+        const [a2, b2] = [...pts.values()]
+        const cx = (a2.x + b2.x) / 2
+        const cy = (a2.y + b2.y) / 2
+        const d = Math.hypot(a2.x - b2.x, a2.y - b2.y)
+        const k = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, t.k * (prevD > 0 ? d / prevD : 1)))
+        // keep the world point between the fingers pinned under them
+        t.x = cx - ((prevCx - t.x) / t.k) * k
+        t.y = cy - ((prevCy - t.y) / t.k) * k
+        t.k = k
+      }
+      return
+    }
+    if (touchesRef.current.has(e.pointerId)) {
+      touchesRef.current.set(e.pointerId, { x: sx, y: sy })
+    }
 
     if (!p.mode) {
       const node = hitTest(sx, sy)
@@ -280,16 +316,40 @@ export default function GraphCanvas({
 
   const onPointerUp = (e) => {
     const p = pointerRef.current
+    touchesRef.current.delete(e.pointerId)
+    e.currentTarget.releasePointerCapture(e.pointerId)
+    if (p.mode === 'pinch') {
+      // one finger lifts: keep panning with whichever finger stayed down
+      const rest = [...touchesRef.current.values()][0]
+      pointerRef.current = rest
+        ? { mode: 'pan', id: null, startX: rest.x, startY: rest.y, lastX: rest.x, lastY: rest.y, moved: true }
+        : { mode: null, id: null, moved: false }
+      return
+    }
     if (p.mode === 'node') {
       if (p.moved) {
         // dragged: leave the node pinned exactly where it was dropped
         engine.getSim().alphaTarget(0)
       } else {
+        // touch has no hover — a tap is also how you see someone's card
+        if (e.pointerType === 'touch') {
+          const node = engine.nodesRef.current.get(p.id)
+          if (node) setHover(node, p.lastX, p.lastY)
+        }
         propsRef.current.onNodeClick(p.id)
       }
+    } else if (p.mode === 'pan' && !p.moved && e.pointerType === 'touch') {
+      setHover(null) // tap on empty space dismisses the card
     }
     pointerRef.current = { mode: null, id: null, moved: false }
-    e.currentTarget.releasePointerCapture(e.pointerId)
+  }
+
+  const onPointerCancel = (e) => {
+    touchesRef.current.delete(e.pointerId)
+    if (pointerRef.current.mode === 'node' && pointerRef.current.moved) {
+      engine.getSim().alphaTarget(0)
+    }
+    pointerRef.current = { mode: null, id: null, moved: false }
   }
 
   const onWheel = (e) => {
@@ -315,7 +375,9 @@ export default function GraphCanvas({
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
-      onPointerLeave={() => setHover(null)}
+      onPointerCancel={onPointerCancel}
+      // touch "leaves" on every finger-lift, which would dismiss a just-tapped card
+      onPointerLeave={(e) => e.pointerType !== 'touch' && setHover(null)}
       onWheel={onWheel}
     />
   )

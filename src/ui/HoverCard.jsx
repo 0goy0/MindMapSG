@@ -2,14 +2,12 @@ import { CATEGORIES } from '../data/graph.js'
 
 function chips(person) {
   const out = []
-  const a = person.attributes
-  if (a.school) out.push({ category: 'school', value: a.school })
-  if (a.hall) out.push({ category: 'hall', value: a.hall })
-  for (const c of a.cca ?? []) out.push({ category: 'cca', value: c })
-  for (const h of (a.hobbies ?? []).slice(0, 2)) out.push({ category: 'hobbies', value: h })
-  if (a.company) out.push({ category: 'company', value: a.company })
-  if (a.tuition) out.push({ category: 'tuition', value: a.tuition })
-  return out.slice(0, 6)
+  for (const category of Object.keys(CATEGORIES)) {
+    const v = person.attributes[category]
+    const values = v == null ? [] : Array.isArray(v) ? v : [v]
+    for (const value of values) out.push({ category, value })
+  }
+  return out.slice(0, 8)
 }
 
 export default function HoverCard({ hover }) {
@@ -19,8 +17,8 @@ export default function HoverCard({ hover }) {
     <div
       className="panel rise-in pointer-events-none absolute z-20 w-64 p-4 !shadow-[var(--shadow-lg)]"
       style={{
-        left: Math.min(x + 22, window.innerWidth - 280),
-        top: Math.min(y + 22, window.innerHeight - 220),
+        left: Math.max(8, Math.min(x + 22, window.innerWidth - 280)),
+        top: Math.max(8, Math.min(y + 22, window.innerHeight - 220)),
       }}
     >
       <div className="flex items-center gap-3">
